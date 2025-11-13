@@ -227,11 +227,12 @@ export const mastra = new Mastra({
 
           // Start the learning workflow
           const run = await telegramLearningWorkflow.createRunAsync();
-          return await run.start({
+          await run.start({
             inputData: {
               threadId,
               userName: triggerInfo.params.userName,
               message: triggerInfo.params.message,
+              chatId: triggerInfo.params.chatId,
             },
           });
         },

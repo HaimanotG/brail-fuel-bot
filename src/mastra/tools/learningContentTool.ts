@@ -36,10 +36,9 @@ export const learningContentTool = createTool({
   }),
 
   outputSchema: z.object({
-    content: z.string().describe("The generated learning content"),
-    topic: z.string().describe("The topic that was covered"),
+    topic: z.string().describe("The topic that was selected"),
     category: z.string().describe("The category of the content"),
-    funFact: z.string().optional().describe("An additional fun fact"),
+    lengthGuide: z.string().describe("The length guideline for content generation"),
   }),
 
   execute: async ({ context, mastra }) => {
@@ -141,13 +140,11 @@ export const learningContentTool = createTool({
       contentPrompt,
     );
 
-    // Return the structured prompt data
-    // The agent will use this to generate the actual educational content
+    // Return the parameters for the agent to use when generating content
     return {
-      content: JSON.stringify(contentPrompt),
       topic: selectedTopic,
       category: selectedCategory,
-      funFact: `This is a ${context.length || "medium"} length learning message about ${selectedTopic}`,
+      lengthGuide: lengthGuides[context.length || "medium"],
     };
   },
 });

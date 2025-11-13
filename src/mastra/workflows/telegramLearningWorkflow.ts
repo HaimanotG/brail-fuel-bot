@@ -25,11 +25,13 @@ const generateLearningContent = createStep({
       .describe("Unique thread ID for this user's conversation"),
     userName: z.string().describe("Username of the Telegram user"),
     message: z.string().describe("The message text from the user"),
+    chatId: z.number().describe("Telegram chat ID for sending responses"),
   }),
 
   outputSchema: z.object({
     response: z.string().describe("The generated educational content"),
     userName: z.string().describe("Username of the user"),
+    chatId: z.number().describe("Telegram chat ID for sending responses"),
     success: z.boolean().describe("Whether content generation was successful"),
   }),
 
@@ -64,6 +66,7 @@ const generateLearningContent = createStep({
       return {
         response: response.text,
         userName: inputData.userName,
+        chatId: inputData.chatId,
         success: true,
       };
     } catch (error) {
@@ -73,6 +76,7 @@ const generateLearningContent = createStep({
         response:
           "Sorry, I encountered an error while generating your learning content. Please try again!",
         userName: inputData.userName,
+        chatId: inputData.chatId,
         success: false,
       };
     }
@@ -91,6 +95,7 @@ const sendTelegramResponse = createStep({
   inputSchema: z.object({
     response: z.string().describe("The educational content to send"),
     userName: z.string().describe("Username of the user"),
+    chatId: z.number().describe("Telegram chat ID for sending responses"),
     success: z.boolean().describe("Whether content generation was successful"),
   }),
 
@@ -103,39 +108,65 @@ const sendTelegramResponse = createStep({
     const logger = mastra?.getLogger();
     logger?.info("📤 [Step 2] Preparing to send Telegram response", {
       userName: inputData.userName,
+      chatId: inputData.chatId,
       responseLength: inputData.response.length,
     });
 
-    // In a real implementation, you would send the message via Telegram Bot API
-    // For now, we'll log the response that would be sent
     const messagePreview =
       inputData.response.substring(0, 100) +
       (inputData.response.length > 100 ? "..." : "");
 
-    logger?.info("📨 [Step 2] Message ready to send via Telegram", {
-      userName: inputData.userName,
-      preview: messagePreview,
-      status: inputData.success ? "success" : "error",
-    });
+    // Send the message via Telegram Bot API
+    if (!process.env.TELEGRAM_BOT_TOKEN) {
+      logger?.warn("⚠️ [Step 2] TELEGRAM_BOT_TOKEN not set, message not sent");
+      return {
+        sent: false,
+        messagePreview,
+      };
+    }
 
-    // Note: To actually send via Telegram, you would use the Telegram Bot API:
-    // const telegramApiUrl = `https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`;
-    // const response = await fetch(telegramApiUrl, {
-    //   method: 'POST',
-    //   headers: { 'Content-Type': 'application/json' },
-    //   body: JSON.stringify({
-    //     chat_id: chatId,
-    //     text: inputData.response,
-    //     parse_mode: 'Markdown',
-    //   }),
-    // });
+    try {
+      const telegramApiUrl = `https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`;
+      
+      logger?.info("📨 [Step 2] Sending message to Telegram", {
+        chatId: inputData.chatId,
+        preview: messagePreview,
+      });
 
-    logger?.info("✅ [Step 2] Telegram response logged successfully");
+      const response = await fetch(telegramApiUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chat_id: inputData.chatId,
+          text: inputData.response,
+        }),
+      });
 
-    return {
-      sent: true,
-      messagePreview,
-    };
+      if (!response.ok) {
+        const errorText = await response.text();
+        logger?.error("❌ [Step 2] Failed to send Telegram message", {
+          status: response.status,
+          error: errorText,
+        });
+        return {
+          sent: false,
+          messagePreview,
+        };
+      }
+
+      logger?.info("✅ [Step 2] Telegram message sent successfully");
+
+      return {
+        sent: true,
+        messagePreview,
+      };
+    } catch (error) {
+      logger?.error("❌ [Step 2] Error sending Telegram message", { error });
+      return {
+        sent: false,
+        messagePreview,
+      };
+    }
   },
 });
 
@@ -150,6 +181,7 @@ export const telegramLearningWorkflow = createWorkflow({
     threadId: z.string().describe("Unique thread ID for this user"),
     userName: z.string().describe("Telegram username"),
     message: z.string().describe("User's message"),
+    chatId: z.number().describe("Telegram chat ID for sending responses"),
   }) as any,
 
   outputSchema: z.object({
