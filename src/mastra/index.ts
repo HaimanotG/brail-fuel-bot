@@ -9,8 +9,9 @@ import { z } from "zod";
 
 import { sharedPostgresStorage } from "./storage";
 import { inngest, inngestServe } from "./inngest";
-import { exampleWorkflow } from "./workflows/exampleWorkflow"; // Replace with your own workflow
-import { exampleAgent } from "./agents/exampleAgent"; // Replace with your own agent
+import { telegramLearningWorkflow } from "./workflows/telegramLearningWorkflow";
+import { learningAgent } from "./agents/learningAgent";
+import { registerTelegramTrigger } from "../triggers/telegramTriggers";
 
 class ProductionPinoLogger extends MastraLogger {
   protected logger: pino.Logger;
@@ -56,9 +57,9 @@ class ProductionPinoLogger extends MastraLogger {
 export const mastra = new Mastra({
   storage: sharedPostgresStorage,
   // Register your workflows here
-  workflows: {},
+  workflows: { telegramLearningWorkflow },
   // Register your agents here
-  agents: {},
+  agents: { learningAgent },
   mcpServers: {
     allTools: new MCPServer({
       name: "allTools",
@@ -208,6 +209,33 @@ export const mastra = new Mastra({
       // ...registerGithubTrigger({ ... }),
       // ...registerSlackTrigger({ ... }),
       // ...registerStripeWebhook({ ... }),
+
+      // ======================================================================
+      // Telegram Learning Bot Trigger
+      // ======================================================================
+      ...registerTelegramTrigger({
+        triggerType: "telegram/message",
+        handler: async (mastra, triggerInfo) => {
+          const logger = mastra.getLogger();
+          logger?.info("🎯 [Telegram Trigger] Processing new message", {
+            userName: triggerInfo.params.userName,
+            message: triggerInfo.params.message,
+          });
+
+          // Create a unique thread ID for this user to maintain conversation history
+          const threadId = `telegram-user-${triggerInfo.params.userName}`;
+
+          // Start the learning workflow
+          const run = await telegramLearningWorkflow.createRunAsync();
+          return await run.start({
+            inputData: {
+              threadId,
+              userName: triggerInfo.params.userName,
+              message: triggerInfo.params.message,
+            },
+          });
+        },
+      }),
     ],
   },
   logger:
