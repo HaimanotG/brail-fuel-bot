@@ -62,7 +62,7 @@ export const learningAgent = new Agent({
     Remember: You're here to spark curiosity and make learning enjoyable!
 `,
 
-  model: openai("gpt-4o"),
+  model: openai("gpt-4o-mini"),
 
   tools: { learningContentTool },
 
